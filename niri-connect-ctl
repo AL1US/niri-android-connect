@@ -6,13 +6,17 @@ from __future__ import annotations
 import json
 import sys
 import urllib.request
+from pathlib import Path
 
 BASE = "http://127.0.0.1:8765"
+TOKEN_FILE = Path.home() / ".config" / "niri-connect" / "token"
 
 
 def req(path: str, data: dict | None = None) -> dict:
     body = json.dumps(data).encode("utf-8") if data is not None else None
     headers = {"Content-Type": "application/json"} if data is not None else {}
+    if TOKEN_FILE.is_file():
+        headers["X-Token"] = TOKEN_FILE.read_text(encoding="utf-8").strip()
     r = urllib.request.Request(f"{BASE}{path}", data=body, headers=headers)
     with urllib.request.urlopen(r, timeout=2) as resp:
         return json.loads(resp.read().decode("utf-8"))

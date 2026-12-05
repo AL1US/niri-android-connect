@@ -18,6 +18,11 @@ from gi.repository import Gdk, Gio, GLib, Gtk
 API_BASE = "http://127.0.0.1:8765"
 SHARE_DIR = Path.home() / "Downloads" / "niri-connect"
 SHARE_DIR.mkdir(parents=True, exist_ok=True)
+TOKEN_FILE = Path.home() / ".config" / "niri-connect" / "token"
+
+
+def read_token() -> str:
+    return TOKEN_FILE.read_text(encoding="utf-8").strip() if TOKEN_FILE.is_file() else ""
 
 CSS = b"""
 window {
@@ -64,6 +69,9 @@ window {
 def api_request(path: str, payload: dict | None = None) -> dict:
     body = json.dumps(payload).encode("utf-8") if payload is not None else None
     headers = {"Content-Type": "application/json"} if payload is not None else {}
+    tok = read_token()
+    if tok:
+        headers["X-Token"] = tok
     req = urllib.request.Request(f"{API_BASE}{path}", data=body, headers=headers)
     with urllib.request.urlopen(req, timeout=2.0) as resp:
         return json.loads(resp.read().decode("utf-8"))
@@ -143,8 +151,13 @@ class NiriConnectWindow(Gtk.ApplicationWindow):
         open_dir_btn.add_css_class("dark-btn")
         open_dir_btn.connect("clicked", lambda *_: subprocess.Popen(["xdg-open", str(SHARE_DIR)]))
 
+        copy_tok_btn = Gtk.Button(label="Скопировать токен доступа")
+        copy_tok_btn.add_css_class("dark-btn")
+        copy_tok_btn.connect("clicked", self.on_copy_token_clicked)
+
         files_card.append(send_file_btn)
         files_card.append(open_dir_btn)
+        files_card.append(copy_tok_btn)
         root.append(files_card)
 
         # Info footer
@@ -243,6 +256,14 @@ class NiriConnectWindow(Gtk.ApplicationWindow):
                 msg = err[-1] if err else f"scrcpy завершился с кодом {rc}"
                 GLib.idle_add(self.info_label.set_text, msg)
         threading.Thread(target=worker, daemon=True).start()
+
+    def on_copy_token_clicked(self, _btn: Gtk.Button) -> None:
+        tok = read_token()
+        if not tok:
+            self.info_label.set_text("Токен ещё не создан")
+            return
+        subprocess.Popen(["wl-copy"], stdin=subprocess.PIPE).communicate(tok.encode("utf-8"))
+        self.info_label.set_text("Токен скопирован в буфер обмена")
 
     def on_send_file_clicked(self, _btn: Gtk.Button) -> None:
         dialog = Gtk.FileDialog()

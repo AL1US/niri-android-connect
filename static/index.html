@@ -79,6 +79,9 @@
       <button onclick="mediaAction('vol-down')" class="btn-tap h-11 rounded-xl bg-zinc-800/80 hover:bg-zinc-700/80 flex items-center justify-center text-zinc-200 text-sm font-semibold">−</button>
       <button onclick="mediaAction('vol-up')" class="btn-tap h-11 rounded-xl bg-zinc-800/80 hover:bg-zinc-700/80 flex items-center justify-center text-zinc-200 text-sm font-semibold">+</button>
     </div>
+    <input id="vol-slider" type="range" min="0" max="100" value="40"
+      oninput="setVolumeSlider(this.value)"
+      class="w-full mt-3 accent-sky-400 cursor-pointer" />
   </section>
 
   <!-- PC Screen Stream -->
@@ -188,6 +191,17 @@
   <!-- Toast -->
   <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-zinc-100 text-zinc-950 text-xs font-semibold shadow-lg opacity-0 pointer-events-none transition-opacity duration-200"></div>
 
+  <!-- Auth Modal -->
+  <div id="auth-modal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="card rounded-2xl p-5 w-full max-w-sm">
+      <h2 class="text-base font-semibold mb-1">Токен доступа</h2>
+      <p class="text-xs text-zinc-400 mb-3">Введите токен из <code class="text-sky-400">~/.config/niri-connect/token</code> (или скопируйте его в виджете на ПК).</p>
+      <input id="token-input" type="password" placeholder="Вставьте токен..."
+        class="w-full rounded-xl bg-zinc-950/80 border border-zinc-800 px-3 py-2.5 text-sm text-zinc-100 mb-3 focus:outline-none focus:border-sky-500/50 select-text" />
+      <button onclick="saveToken()" class="btn-tap w-full py-2.5 rounded-xl bg-sky-500 text-xs font-semibold text-zinc-950">Подключиться</button>
+    </div>
+  </div>
+
   <script>
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
@@ -201,8 +215,41 @@
       window.__toastTimer = setTimeout(() => el.classList.add("opacity-0"), 1800);
     }
 
+    function getToken() {
+      const params = new URLSearchParams(location.search);
+      const urlTok = params.get("token");
+      if (urlTok) {
+        localStorage.setItem("niri_token", urlTok.trim());
+        history.replaceState({}, "", location.pathname);
+      }
+      return localStorage.getItem("niri_token") || "";
+    }
+
+    function saveToken() {
+      const val = document.getElementById("token-input").value.trim();
+      if (!val) return;
+      localStorage.setItem("niri_token", val);
+      if (window.NiriBridge && window.NiriBridge.setToken) {
+        window.NiriBridge.setToken(val);
+      }
+      document.getElementById("auth-modal").classList.add("hidden");
+      refreshStatus();
+      refreshFiles();
+    }
+
+    async function apiFetch(url, opts = {}) {
+      const headers = new Headers(opts.headers || {});
+      const tok = getToken();
+      if (tok) headers.set("X-Token", tok);
+      const res = await fetch(url, { ...opts, headers });
+      if (res.status === 401) {
+        document.getElementById("auth-modal").classList.remove("hidden");
+      }
+      return res;
+    }
+
     async function postJson(url, payload) {
-      return fetch(url, {
+      return apiFetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -310,7 +357,7 @@
         return;
       }
       screenActive = true;
-      img.src = "/api/screen.mjpeg?t=" + Date.now();
+      img.src = `/api/screen.mjpeg?token=${encodeURIComponent(getToken())}&t=${Date.now()}`;
       img.classList.remove("hidden");
       fsBtn.classList.remove("hidden");
       hint.classList.add("hidden");
@@ -319,7 +366,8 @@
 
     async function refreshStatus() {
       try {
-        const res = await fetch("/api/status");
+        const res = await apiFetch("/api/status");
+        if (!res.ok) return;
         const data = await res.json();
         document.getElementById("host-name").textContent = data.host || "Niri Connect";
         const ws = data.niri?.workspace ? `Стол ${data.niri.workspace}` : "Niri";
@@ -329,6 +377,10 @@
         document.getElementById("media-artist").textContent = data.media?.artist || "—";
         const vol = data.audio?.muted ? "Mute" : `${data.audio?.volume ?? 0}%`;
         document.getElementById("vol-badge").textContent = vol;
+        const slider = document.getElementById("vol-slider");
+        if (slider && document.activeElement !== slider) {
+          slider.value = data.audio?.volume ?? 0;
+        }
 
         const dndBtn = document.getElementById("dnd-btn");
         dndBtn.className = data.dnd
@@ -349,16 +401,18 @@
 
     async function refreshFiles() {
       try {
-        const res = await fetch("/api/files");
+        const res = await apiFetch("/api/files");
+        if (!res.ok) return;
         const data = await res.json();
         const list = document.getElementById("file-list");
         if (!data.files?.length) {
           list.innerHTML = '<p class="text-zinc-500">Пока нет файлов</p>';
           return;
         }
+        const tok = encodeURIComponent(getToken());
         list.innerHTML = data.files.map(f => {
           const kb = (f.size / 1024).toFixed(1);
-          return `<a href="/api/files/${encodeURIComponent(f.name)}" class="flex items-center justify-between px-3 py-2 rounded-xl bg-zinc-900/80 hover:bg-zinc-800 text-zinc-200">
+          return `<a href="/api/files/${encodeURIComponent(f.name)}?token=${tok}" class="flex items-center justify-between px-3 py-2 rounded-xl bg-zinc-900/80 hover:bg-zinc-800 text-zinc-200">
             <span class="truncate pr-3">${f.name}</span>
             <span class="text-zinc-500 shrink-0">${kb} KB</span>
           </a>`;
@@ -369,6 +423,15 @@
     async function mediaAction(action) {
       await postJson("/api/media", { action });
       refreshStatus();
+    }
+
+    let volTimer = null;
+    function setVolumeSlider(val) {
+      document.getElementById("vol-badge").textContent = `${val}%`;
+      clearTimeout(volTimer);
+      volTimer = setTimeout(() => {
+        postJson("/api/media", { action: "vol-set", value: Number(val) });
+      }, 60);
     }
 
     async function niriAction(action, label) {
@@ -384,7 +447,8 @@
     }
 
     async function pullClipboard() {
-      const res = await fetch("/api/clipboard");
+      const res = await apiFetch("/api/clipboard");
+      if (!res.ok) return;
       const data = await res.json();
       document.getElementById("clip-input").value = data.text || "";
       showToast(data.text ? "Буфер ПК загружен" : "Буфер ПК пуст");
@@ -407,7 +471,7 @@
       if (!files.length) return;
       const form = new FormData();
       for (const f of files) form.append("file", f);
-      const res = await fetch("/api/files", { method: "POST", body: form });
+      const res = await apiFetch("/api/files", { method: "POST", body: form });
       if (res.ok) {
         showToast(`Отправлено: ${files.length}`);
         refreshFiles();

@@ -3,10 +3,12 @@
 
 from __future__ import annotations
 
+import hmac
 import json
 import mimetypes
 import os
 import re
+import secrets
 import subprocess
 import threading
 import time
@@ -15,7 +17,7 @@ from email.policy import default as email_policy
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 from input_uinput import VirtualInput
 from screen_stream import ScreenStreamer
@@ -25,6 +27,26 @@ STATIC_DIR = BASE_DIR / "static"
 UPLOAD_DIR = Path.home() / "Downloads" / "niri-connect"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 PORT = int(os.environ.get("NIRI_CONNECT_PORT", "8765"))
+TOKEN_FILE = Path.home() / ".config" / "niri-connect" / "token"
+
+
+def load_or_create_token() -> str:
+    """Load auth token from ~/.config/niri-connect/token or generate a new one."""
+    env_tok = os.environ.get("NIRI_CONNECT_TOKEN", "").strip()
+    if env_tok:
+        return env_tok
+    TOKEN_FILE.parent.mkdir(parents=True, exist_ok=True)
+    if TOKEN_FILE.is_file():
+        tok = TOKEN_FILE.read_text(encoding="utf-8").strip()
+        if tok:
+            return tok
+    tok = secrets.token_urlsafe(18)
+    TOKEN_FILE.write_text(tok + "\n", encoding="utf-8")
+    os.chmod(TOKEN_FILE, 0o600)
+    return tok
+
+
+AUTH_TOKEN = load_or_create_token()
 
 STATE_LOCK = threading.Lock()
 PHONE_STATE: dict[str, object] = {
@@ -198,7 +220,7 @@ MEDIA_ACTIONS: dict[str, list[str]] = {
     "play-pause": ["playerctl", "play-pause"],
     "next": ["playerctl", "next"],
     "previous": ["playerctl", "previous"],
-    "vol-up": ["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "5%+"],
+    "vol-up": ["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "5%+", "-l", "1.0"],
     "vol-down": ["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "5%-"],
     "mute": ["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"],
 }
@@ -230,9 +252,21 @@ class NiriConnectHandler(BaseHTTPRequestHandler):
         except (UnicodeDecodeError, json.JSONDecodeError):
             return {}
 
+    def _is_authorized(self, query: str = "") -> bool:
+        hdr = self.headers.get("X-Token", "").strip()
+        if hdr and hmac.compare_digest(hdr, AUTH_TOKEN):
+            return True
+        qs = parse_qs(query)
+        qtok = (qs.get("token") or [""])[0].strip()
+        return bool(qtok and hmac.compare_digest(qtok, AUTH_TOKEN))
+
     def do_GET(self) -> None:
         parsed = urlparse(self.path)
         path = parsed.path
+
+        if path.startswith("/api/") and not self._is_authorized(parsed.query):
+            self._send_json({"error": "Unauthorized"}, HTTPStatus.UNAUTHORIZED)
+            return
 
         if path == "/api/status":
             self._send_json(
@@ -312,7 +346,12 @@ class NiriConnectHandler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_POST(self) -> None:
-        path = urlparse(self.path).path
+        parsed = urlparse(self.path)
+        path = parsed.path
+
+        if path.startswith("/api/") and not self._is_authorized(parsed.query):
+            self._send_json({"error": "Unauthorized"}, HTTPStatus.UNAUTHORIZED)
+            return
 
         if path == "/api/clipboard":
             data = self._read_json_body()
@@ -326,6 +365,11 @@ class NiriConnectHandler(BaseHTTPRequestHandler):
         if path == "/api/media":
             data = self._read_json_body()
             action = str(data.get("action", ""))
+            if action == "vol-set":
+                pct = max(0, min(100, int(data.get("value", 40))))  # type: ignore[arg-type]
+                run_cmd(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{pct}%", "-l", "1.0"])
+                self._send_json({"ok": True, "media": get_media_info(), "audio": get_volume_info()})
+                return
             cmd = MEDIA_ACTIONS.get(action)
             if not cmd:
                 self._send_json({"ok": False, "error": "Unknown action"}, HTTPStatus.BAD_REQUEST)

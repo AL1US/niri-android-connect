@@ -3,10 +3,12 @@ package dev.niri.connect;
 import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -42,6 +44,16 @@ public class MainActivity extends Activity {
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(true);
 
+        webView.addJavascriptInterface(new Object() {
+            @JavascriptInterface
+            public void setToken(String token) {
+                getSharedPreferences("niri_connect", MODE_PRIVATE)
+                    .edit()
+                    .putString("token", token == null ? "" : token.trim())
+                    .apply();
+            }
+        }, "NiriBridge");
+
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError err) {
@@ -71,7 +83,10 @@ public class MainActivity extends Activity {
         });
 
         setContentView(webView);
-        webView.loadUrl(URLS[0]);
+        SharedPreferences prefs = getSharedPreferences("niri_connect", MODE_PRIVATE);
+        String savedToken = prefs.getString("token", "");
+        String startUrl = savedToken.isEmpty() ? URLS[0] : (URLS[0] + "/?token=" + Uri.encode(savedToken));
+        webView.loadUrl(startUrl);
 
         requestNeededPermissions();
         startBackgroundService();

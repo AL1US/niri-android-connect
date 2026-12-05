@@ -318,10 +318,16 @@ public class ConnectService extends Service {
         return PendingIntent.getService(this, code, i, PendingIntent.FLAG_IMMUTABLE);
     }
 
+    private String getToken() {
+        return getSharedPreferences("niri_connect", MODE_PRIVATE).getString("token", "");
+    }
+
     private String httpGet(String urlStr) throws Exception {
         HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
         conn.setConnectTimeout(1500);
         conn.setReadTimeout(1500);
+        String tok = getToken();
+        if (!tok.isEmpty()) conn.setRequestProperty("X-Token", tok);
         if (conn.getResponseCode() != 200) return null;
         BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream()));
         StringBuilder sb = new StringBuilder();
@@ -337,6 +343,8 @@ public class ConnectService extends Service {
         conn.setReadTimeout(1500);
         conn.setDoOutput(true);
         conn.setRequestProperty("Content-Type", "application/json");
+        String tok = getToken();
+        if (!tok.isEmpty()) conn.setRequestProperty("X-Token", tok);
         try (OutputStream os = conn.getOutputStream()) {
             os.write(jsonBody.getBytes("UTF-8"));
         }
