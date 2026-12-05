@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#09090b" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/icon-192.png" type="image/png" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
+  <title>Niri Connect</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      background-color: #09090b;
+      color: #f4f4f5;
+      -webkit-tap-highlight-color: transparent;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    }
+    .card {
+      background: rgba(24, 24, 27, 0.85);
+      border: 1px solid rgba(63, 63, 70, 0.55);
+      backdrop-filter: blur(12px);
+    }
+    .btn-tap {
+      transition: transform 0.1s ease, background-color 0.15s ease;
+    }
+    .btn-tap:active {
+      transform: scale(0.96);
+    }
+    #touchpad {
+      touch-action: none;
+      background: radial-gradient(circle at center, rgba(56, 189, 248, 0.06), rgba(9, 9, 11, 0.7));
+    }
+  </style>
+</head>
+<body class="min-h-screen overflow-x-hidden w-full pb-10 px-3.5 pt-5 max-w-md mx-auto select-none">
+
+  <!-- Header -->
+  <header class="flex items-center justify-between mb-4">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="w-9 h-9 shrink-0 rounded-xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center">
+        <div class="w-3.5 h-3.5 rounded-sm bg-sky-400"></div>
+      </div>
+      <div class="min-w-0">
+        <h1 class="text-base font-semibold tracking-tight leading-none truncate" id="host-name">Niri Connect</h1>
+        <p class="text-xs text-zinc-400 mt-1 truncate" id="niri-status">Подключение...</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-1.5 shrink-0">
+      <span id="bat-badge" class="hidden text-xs px-2 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-300"></span>
+      <span id="conn-dot" class="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-400">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        Online
+      </span>
+    </div>
+  </header>
+
+  <!-- Media & Volume -->
+  <section class="card rounded-2xl p-4 mb-3.5">
+    <div class="flex items-start justify-between gap-3 mb-3.5">
+      <div class="min-w-0">
+        <p class="text-[11px] uppercase tracking-wider text-zinc-500 font-medium">Медиа</p>
+        <p class="text-sm font-medium truncate mt-0.5" id="media-title">Ничего не играет</p>
+        <p class="text-xs text-zinc-400 truncate" id="media-artist">—</p>
+      </div>
+      <button onclick="mediaAction('mute')" class="btn-tap text-xs px-2.5 py-1 rounded-lg bg-zinc-800 text-zinc-300 shrink-0" id="vol-badge">0%</button>
+    </div>
+
+    <div class="grid grid-cols-5 gap-2">
+      <button onclick="mediaAction('previous')" class="btn-tap h-11 rounded-xl bg-zinc-800/80 hover:bg-zinc-700/80 flex items-center justify-center text-zinc-200" aria-label="Назад">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 20L9 12l10-8v16zM5 19V5"/></svg>
+      </button>
+      <button onclick="mediaAction('play-pause')" class="btn-tap h-11 rounded-xl bg-sky-500/20 border border-sky-400/30 hover:bg-sky-500/30 flex items-center justify-center text-sky-300" aria-label="Пауза">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 4H6v16h4V4zm8 0h-4v16h4V4z"/></svg>
+      </button>
+      <button onclick="mediaAction('next')" class="btn-tap h-11 rounded-xl bg-zinc-800/80 hover:bg-zinc-700/80 flex items-center justify-center text-zinc-200" aria-label="Вперёд">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 4l10 8-10 8V4zM19 5v14"/></svg>
+      </button>
+      <button onclick="mediaAction('vol-down')" class="btn-tap h-11 rounded-xl bg-zinc-800/80 hover:bg-zinc-700/80 flex items-center justify-center text-zinc-200 text-sm font-semibold">−</button>
+      <button onclick="mediaAction('vol-up')" class="btn-tap h-11 rounded-xl bg-zinc-800/80 hover:bg-zinc-700/80 flex items-center justify-center text-zinc-200 text-sm font-semibold">+</button>
+    </div>
+  </section>
+
+  <!-- PC Screen Stream -->
+  <section class="card rounded-2xl p-4 mb-3.5">
+    <div class="flex items-center justify-between mb-2.5">
+      <p class="text-[11px] uppercase tracking-wider text-zinc-500 font-medium">Экран ПК</p>
+      <div class="flex gap-1.5">
+        <button id="screen-fs-btn" onclick="openFullscreenScreen()" class="hidden btn-tap px-2.5 py-1 rounded-lg bg-zinc-800 text-xs text-zinc-200">Во весь экран</button>
+        <button id="screen-btn" onclick="toggleScreenStream()" class="btn-tap px-3 py-1 rounded-lg bg-sky-500 text-xs font-semibold text-zinc-950">Смотреть</button>
+      </div>
+    </div>
+    <img id="pc-screen" alt="Экран ПК" style="touch-action:none" class="hidden w-full rounded-xl border border-zinc-800 bg-black" />
+    <p id="screen-hint" class="text-xs text-zinc-500">Нажмите «Смотреть», чтобы увидеть экран ПК.</p>
+  </section>
+
+  <!-- Fullscreen PC Screen Overlay -->
+  <div id="fs-overlay" class="hidden fixed inset-0 z-50 bg-black flex flex-col">
+    <div class="flex items-center justify-between px-3 py-2 bg-zinc-950/90 border-b border-zinc-800">
+      <div class="flex gap-1.5">
+        <button onclick="sendClick('left')" class="btn-tap px-2.5 py-1 rounded-lg bg-zinc-800 text-xs text-zinc-200">ЛКМ</button>
+        <button onclick="sendClick('right')" class="btn-tap px-2.5 py-1 rounded-lg bg-zinc-800 text-xs text-zinc-200">ПКМ</button>
+        <button onclick="sendScroll(2)" class="btn-tap px-2 py-1 rounded-lg bg-zinc-800 text-xs text-zinc-200">↑</button>
+        <button onclick="sendScroll(-2)" class="btn-tap px-2 py-1 rounded-lg bg-zinc-800 text-xs text-zinc-200">↓</button>
+      </div>
+      <button onclick="closeFullscreenScreen()" class="btn-tap px-3 py-1 rounded-lg bg-zinc-800 text-xs font-semibold text-zinc-100">✕ Закрыть</button>
+    </div>
+    <div class="flex-1 flex items-center justify-center overflow-hidden">
+      <img id="pc-screen-fs" alt="Экран ПК" style="touch-action:none" class="w-full h-full object-contain" />
+    </div>
+  </div>
+
+  <!-- Touchpad & Keyboard -->
+  <section class="card rounded-2xl p-4 mb-3.5">
+    <div class="flex items-center justify-between mb-2.5">
+      <p class="text-[11px] uppercase tracking-wider text-zinc-500 font-medium">Тачпад и ввод</p>
+      <div class="flex gap-1.5">
+        <button onclick="sendKey('left')" class="btn-tap px-2 py-1 rounded-lg bg-zinc-800 text-[11px] text-zinc-300">←</button>
+        <button onclick="sendKey('right')" class="btn-tap px-2 py-1 rounded-lg bg-zinc-800 text-[11px] text-zinc-300">→</button>
+        <button onclick="sendKey('f5')" class="btn-tap px-2 py-1 rounded-lg bg-zinc-800 text-[11px] text-zinc-300">F5</button>
+        <button onclick="sendKey('esc')" class="btn-tap px-2 py-1 rounded-lg bg-zinc-800 text-[11px] text-zinc-300">Esc</button>
+      </div>
+    </div>
+
+    <div id="touchpad" class="h-36 rounded-xl border border-zinc-800 flex items-center justify-center text-xs text-zinc-500 mb-2.5">
+      Водите пальцем · тап = клик
+    </div>
+
+    <div class="grid grid-cols-4 gap-2 mb-2.5">
+      <button onclick="sendClick('left')" class="btn-tap py-2 rounded-xl bg-zinc-800/80 text-xs font-medium text-zinc-200">ЛКМ</button>
+      <button onclick="sendClick('right')" class="btn-tap py-2 rounded-xl bg-zinc-800/80 text-xs font-medium text-zinc-200">ПКМ</button>
+      <button onclick="sendScroll(2)" class="btn-tap py-2 rounded-xl bg-zinc-800/80 text-xs font-medium text-zinc-200">Скролл ↑</button>
+      <button onclick="sendScroll(-2)" class="btn-tap py-2 rounded-xl bg-zinc-800/80 text-xs font-medium text-zinc-200">Скролл ↓</button>
+    </div>
+
+    <div class="flex gap-1.5 w-full">
+      <input id="kb-input" type="text" placeholder="Текст на ПК..."
+        class="min-w-0 flex-1 rounded-xl bg-zinc-950/70 border border-zinc-800 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-sky-500/50 select-text" />
+      <button onclick="sendTypedText()" class="btn-tap shrink-0 px-3 py-2 rounded-xl bg-sky-500 text-xs font-semibold text-zinc-950">Ввод</button>
+      <button onclick="sendKey('backspace')" class="btn-tap shrink-0 px-2.5 py-2 rounded-xl bg-zinc-800 text-xs text-zinc-200">⌫</button>
+      <button onclick="sendKey('enter')" class="btn-tap shrink-0 px-2.5 py-2 rounded-xl bg-zinc-800 text-xs text-zinc-200">↵</button>
+    </div>
+  </section>
+
+  <!-- Niri & Noctalia Actions -->
+  <section class="card rounded-2xl p-4 mb-3.5">
+    <p class="text-[11px] uppercase tracking-wider text-zinc-500 font-medium mb-3">Niri и Noctalia</p>
+    <div class="grid grid-cols-4 gap-2">
+      <button onclick="niriAction('overview', 'Обзор')" class="btn-tap py-2.5 px-1.5 rounded-xl bg-zinc-800/80 text-xs font-medium text-zinc-200">Обзор</button>
+      <button onclick="niriAction('workspace-up', 'Стол ↑')" class="btn-tap py-2.5 px-1.5 rounded-xl bg-zinc-800/80 text-xs font-medium text-zinc-200">Стол ↑</button>
+      <button onclick="niriAction('workspace-down', 'Стол ↓')" class="btn-tap py-2.5 px-1.5 rounded-xl bg-zinc-800/80 text-xs font-medium text-zinc-200">Стол ↓</button>
+      <button onclick="niriAction('screenshot', 'Скриншот')" class="btn-tap py-2.5 px-1.5 rounded-xl bg-zinc-800/80 text-xs font-medium text-zinc-200">Скрин</button>
+      <button id="dnd-btn" onclick="niriAction('dnd', 'Режим Не беспокоить')" class="btn-tap py-2.5 px-1.5 rounded-xl bg-zinc-800/80 text-xs font-medium text-zinc-200">DND</button>
+      <button onclick="niriAction('lock', 'Блокировка')" class="btn-tap py-2.5 px-1.5 rounded-xl bg-zinc-800/80 text-xs font-medium text-amber-300">Блок</button>
+      <button onclick="niriAction('sleep', 'Сон')" class="btn-tap py-2.5 px-1.5 rounded-xl bg-zinc-800/80 text-xs font-medium text-sky-300">Сон</button>
+      <button onclick="confirmShutdown()" class="btn-tap py-2.5 px-1.5 rounded-xl bg-rose-500/15 border border-rose-500/25 text-xs font-medium text-rose-300">Выкл</button>
+    </div>
+  </section>
+
+  <!-- Clipboard -->
+  <section class="card rounded-2xl p-4 mb-3.5">
+    <div class="flex items-center justify-between mb-2.5">
+      <p class="text-[11px] uppercase tracking-wider text-zinc-500 font-medium">Буфер обмена</p>
+      <button onclick="pullClipboard()" class="text-xs text-sky-400 hover:text-sky-300 font-medium">Забрать с ПК</button>
+    </div>
+    <textarea id="clip-input" rows="2" placeholder="Вставьте текст или ссылку, чтобы отправить на ПК..."
+      class="w-full rounded-xl bg-zinc-950/70 border border-zinc-800 p-3 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-sky-500/50 resize-none select-text"></textarea>
+    <div class="grid grid-cols-2 gap-2 mt-2.5">
+      <button onclick="copyToPhone()" class="btn-tap py-2.5 rounded-xl bg-zinc-800/80 text-xs font-medium text-zinc-200">Скопировать здесь</button>
+      <button onclick="pushClipboard()" class="btn-tap py-2.5 rounded-xl bg-sky-500 text-xs font-semibold text-zinc-950">Отправить на ПК</button>
+    </div>
+  </section>
+
+  <!-- Files -->
+  <section class="card rounded-2xl p-4">
+    <div class="flex items-center justify-between mb-3">
+      <p class="text-[11px] uppercase tracking-wider text-zinc-500 font-medium">Файлы</p>
+      <label class="btn-tap cursor-pointer text-xs font-semibold px-3 py-1.5 rounded-lg bg-zinc-100 text-zinc-950">
+        Отправить файл
+        <input id="file-input" type="file" multiple class="hidden" onchange="uploadFiles(this.files)" />
+      </label>
+    </div>
+    <div id="file-list" class="space-y-1.5 text-xs text-zinc-400">
+      <p class="text-zinc-500">Пока нет файлов</p>
+    </div>
+  </section>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-zinc-100 text-zinc-950 text-xs font-semibold shadow-lg opacity-0 pointer-events-none transition-opacity duration-200"></div>
+
+  <script>
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.remove("opacity-0");
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => el.classList.add("opacity-0"), 1800);
+    }
+
+    async function postJson(url, payload) {
+      return fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+    }
+
+    // Touchpad handling (shared between touchpad box and live PC screen preview)
+    function bindTouchControl(el) {
+      let lastX = 0, lastY = 0, startX = 0, startY = 0, moved = false;
+      let accX = 0, accY = 0, sending = false;
+
+      async function flushMove() {
+        if (sending || (Math.abs(accX) < 1 && Math.abs(accY) < 1)) return;
+        const dx = Math.round(accX), dy = Math.round(accY);
+        accX -= dx; accY -= dy;
+        sending = true;
+        try { await postJson("/api/input", { type: "move", dx, dy }); } finally { sending = false; }
+        if (Math.abs(accX) >= 1 || Math.abs(accY) >= 1) flushMove();
+      }
+
+      el.addEventListener("touchstart", (e) => {
+        if (e.touches.length === 1) {
+          lastX = startX = e.touches[0].clientX;
+          lastY = startY = e.touches[0].clientY;
+          moved = false;
+        }
+      });
+
+      el.addEventListener("touchmove", (e) => {
+        e.preventDefault();
+        if (e.touches.length === 1) {
+          const x = e.touches[0].clientX, y = e.touches[0].clientY;
+          const dx = (x - lastX) * 1.8;
+          const dy = (y - lastY) * 1.8;
+          lastX = x; lastY = y;
+          if (Math.hypot(x - startX, y - startY) > 6) moved = true;
+          accX += dx; accY += dy;
+          flushMove();
+        }
+      }, { passive: false });
+
+      el.addEventListener("touchend", () => {
+        if (!moved) sendClick("left");
+      });
+    }
+
+    bindTouchControl(document.getElementById("touchpad"));
+    bindTouchControl(document.getElementById("pc-screen"));
+    bindTouchControl(document.getElementById("pc-screen-fs"));
+
+    function sendClick(button) { postJson("/api/input", { type: "click", button }); }
+    function sendScroll(dy) { postJson("/api/input", { type: "scroll", dy }); }
+    function sendKey(key) { postJson("/api/input", { type: "key", key }); }
+
+    async function sendTypedText() {
+      const input = document.getElementById("kb-input");
+      const text = input.value;
+      if (!text) return;
+      await postJson("/api/input", { type: "text", text });
+      input.value = "";
+    }
+
+    let screenActive = false;
+
+    function openFullscreenScreen() {
+      if (!screenActive) return;
+      const overlay = document.getElementById("fs-overlay");
+      const fsImg = document.getElementById("pc-screen-fs");
+      fsImg.src = document.getElementById("pc-screen").src;
+      overlay.classList.remove("hidden");
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    }
+
+    function closeFullscreenScreen() {
+      const overlay = document.getElementById("fs-overlay");
+      const fsImg = document.getElementById("pc-screen-fs");
+      fsImg.src = "";
+      overlay.classList.add("hidden");
+      if (document.fullscreenElement) {
+        document.exitFullscreen?.().catch(() => {});
+      }
+    }
+
+    async function toggleScreenStream() {
+      const btn = document.getElementById("screen-btn");
+      const fsBtn = document.getElementById("screen-fs-btn");
+      const img = document.getElementById("pc-screen");
+      const hint = document.getElementById("screen-hint");
+      if (screenActive) {
+        closeFullscreenScreen();
+        await postJson("/api/screen/stop", {});
+        screenActive = false;
+        img.src = "";
+        img.classList.add("hidden");
+        fsBtn.classList.add("hidden");
+        hint.classList.remove("hidden");
+        btn.textContent = "Смотреть";
+        return;
+      }
+      hint.textContent = "Запуск трансляции экрана...";
+      const res = await postJson("/api/screen/start", {});
+      const data = await res.json();
+      if (!data.ok) {
+        hint.textContent = "Не удалось запустить: " + (data.message || "ошибка");
+        return;
+      }
+      screenActive = true;
+      img.src = "/api/screen.mjpeg?t=" + Date.now();
+      img.classList.remove("hidden");
+      fsBtn.classList.remove("hidden");
+      hint.classList.add("hidden");
+      btn.textContent = "Стоп";
+    }
+
+    async function refreshStatus() {
+      try {
+        const res = await fetch("/api/status");
+        const data = await res.json();
+        document.getElementById("host-name").textContent = data.host || "Niri Connect";
+        const ws = data.niri?.workspace ? `Стол ${data.niri.workspace}` : "Niri";
+        const win = data.niri?.window ? ` · ${data.niri.window}` : "";
+        document.getElementById("niri-status").textContent = `${ws}${win}`;
+        document.getElementById("media-title").textContent = data.media?.title || "Ничего не играет";
+        document.getElementById("media-artist").textContent = data.media?.artist || "—";
+        const vol = data.audio?.muted ? "Mute" : `${data.audio?.volume ?? 0}%`;
+        document.getElementById("vol-badge").textContent = vol;
+
+        const dndBtn = document.getElementById("dnd-btn");
+        dndBtn.className = data.dnd
+          ? "btn-tap py-2.5 px-1.5 rounded-xl bg-sky-500/25 border border-sky-400/40 text-xs font-medium text-sky-300"
+          : "btn-tap py-2.5 px-1.5 rounded-xl bg-zinc-800/80 text-xs font-medium text-zinc-200";
+
+        const bat = document.getElementById("bat-badge");
+        if (data.phone?.connected && data.phone?.battery !== null) {
+          bat.textContent = `${data.phone.battery}%${data.phone.charging ? "⚡" : ""}`;
+          bat.classList.remove("hidden");
+        } else {
+          bat.classList.add("hidden");
+        }
+      } catch {
+        document.getElementById("niri-status").textContent = "Нет связи с ПК";
+      }
+    }
+
+    async function refreshFiles() {
+      try {
+        const res = await fetch("/api/files");
+        const data = await res.json();
+        const list = document.getElementById("file-list");
+        if (!data.files?.length) {
+          list.innerHTML = '<p class="text-zinc-500">Пока нет файлов</p>';
+          return;
+        }
+        list.innerHTML = data.files.map(f => {
+          const kb = (f.size / 1024).toFixed(1);
+          return `<a href="/api/files/${encodeURIComponent(f.name)}" class="flex items-center justify-between px-3 py-2 rounded-xl bg-zinc-900/80 hover:bg-zinc-800 text-zinc-200">
+            <span class="truncate pr-3">${f.name}</span>
+            <span class="text-zinc-500 shrink-0">${kb} KB</span>
+          </a>`;
+        }).join("");
+      } catch {}
+    }
+
+    async function mediaAction(action) {
+      await postJson("/api/media", { action });
+      refreshStatus();
+    }
+
+    async function niriAction(action, label) {
+      await postJson("/api/niri", { action });
+      showToast(label);
+      setTimeout(refreshStatus, 300);
+    }
+
+    function confirmShutdown() {
+      if (confirm("Выключить компьютер?")) {
+        niriAction("shutdown", "Выключение...");
+      }
+    }
+
+    async function pullClipboard() {
+      const res = await fetch("/api/clipboard");
+      const data = await res.json();
+      document.getElementById("clip-input").value = data.text || "";
+      showToast(data.text ? "Буфер ПК загружен" : "Буфер ПК пуст");
+    }
+
+    async function copyToPhone() {
+      const text = document.getElementById("clip-input").value;
+      if (!text) return;
+      await navigator.clipboard.writeText(text);
+      showToast("Скопировано в телефон");
+    }
+
+    async function pushClipboard() {
+      const text = document.getElementById("clip-input").value;
+      await postJson("/api/clipboard", { text });
+      showToast("Отправлено в буфер ПК");
+    }
+
+    async function uploadFiles(files) {
+      if (!files.length) return;
+      const form = new FormData();
+      for (const f of files) form.append("file", f);
+      const res = await fetch("/api/files", { method: "POST", body: form });
+      if (res.ok) {
+        showToast(`Отправлено: ${files.length}`);
+        refreshFiles();
+      } else {
+        showToast("Ошибка отправки");
+      }
+      document.getElementById("file-input").value = "";
+    }
+
+    refreshStatus();
+    refreshFiles();
+    setInterval(() => {
+      refreshStatus();
+      refreshFiles();
+    }, 2500);
+  </script>
+</body>
+</html>

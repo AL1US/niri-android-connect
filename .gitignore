@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+*.log
+android/build/
+static/*.apk
+static/*.apk.idsig
+.DS_Store
