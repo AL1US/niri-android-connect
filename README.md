@@ -11,6 +11,18 @@
 
 ---
 
+## Скриншоты
+
+| На ПК (Niri + `scrcpy` + GTK4-виджет) | Виджет на ПК |
+|---|---|
+| ![Niri Desktop](docs/screenshots/scrcpy-desktop.jpg) | ![Desktop Widget](docs/screenshots/desktop-widget.jpg) |
+
+| Телефон (верх) | Телефон (низ) |
+|---|---|
+| ![Mobile Top](docs/screenshots/mobile-top.jpg) | ![Mobile Bottom](docs/screenshots/mobile-bottom.jpg) |
+
+---
+
 ## Возможности
 
 ### На телефоне (веб-пульт / PWA + нативный Android APK)
