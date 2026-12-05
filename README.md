@@ -17,9 +17,9 @@
 |---|---|
 | ![Niri Desktop](docs/screenshots/scrcpy-desktop.jpg) | ![Desktop Widget](docs/screenshots/desktop-widget.jpg) |
 
-| Телефон (верх) | Телефон (низ) |
-|---|---|
-| ![Mobile Top](docs/screenshots/mobile-top.jpg) | ![Mobile Bottom](docs/screenshots/mobile-bottom.jpg) |
+| Телефон (верх) | Телефон (низ) | Экран ПК в телефоне |
+|---|---|---|
+| ![Mobile Top](docs/screenshots/mobile-top.jpg) | ![Mobile Bottom](docs/screenshots/mobile-bottom.jpg) | ![PC Screen Stream](docs/screenshots/mobile-screen-stream.jpg) |
 
 ---
 
