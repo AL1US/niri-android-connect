@@ -82,10 +82,18 @@ class ScreenStreamer:
                 time.sleep(0.3)
 
     def _grab_grim(self) -> bytes:
+        env = dict(os.environ)
+        if not env.get("WAYLAND_DISPLAY"):
+            runtime_dir = os.path.join("/run/user", str(os.getuid()))
+            for name in sorted(os.listdir(runtime_dir)):
+                if name.startswith("wayland-") and not name.endswith(".lock"):
+                    env["WAYLAND_DISPLAY"] = name
+                    break
         proc = subprocess.run(
             ["grim", "-c", "-t", "jpeg", "-q", "72", "-s", "0.5", "-"],
             capture_output=True,
             timeout=2.0,
+            env=env,
         )
         if proc.returncode != 0:
             raise RuntimeError(proc.stderr.decode("utf-8", errors="replace").strip())

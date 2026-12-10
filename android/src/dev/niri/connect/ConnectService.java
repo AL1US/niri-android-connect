@@ -228,9 +228,17 @@ public class ConnectService extends Service {
                 try {
                     JSONObject json = new JSONObject(phoneResp);
                     boolean shouldRing = json.optBoolean("ring", false);
+                    String openUrl = json.optString("open_url", "");
                     handler.post(() -> {
                         if (shouldRing) startRing();
                         else stopRing();
+                        if (!openUrl.isEmpty()) {
+                            try {
+                                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(openUrl));
+                                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                startActivity(i);
+                            } catch (Exception ignored) {}
+                        }
                     });
                 } catch (Exception ignored) {}
             }

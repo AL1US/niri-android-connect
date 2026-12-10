@@ -55,6 +55,7 @@ PHONE_STATE: dict[str, object] = {
     "call_state": "idle",
     "last_seen": 0.0,
     "ring": False,
+    "open_url": "",
 }
 AUTO_CALL_PAUSED = False
 AUTO_CALL_MUTED = False
@@ -67,6 +68,21 @@ except Exception:
 STREAMER = ScreenStreamer()
 
 
+def _runtime_env() -> dict[str, str]:
+    """Ensure NIRI_SOCKET and WAYLAND_DISPLAY are present even when started before Niri."""
+    env = dict(os.environ)
+    runtime_dir = Path(env.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
+    if not env.get("WAYLAND_DISPLAY"):
+        socks = sorted(p.name for p in runtime_dir.glob("wayland-*") if not p.name.endswith(".lock"))
+        if socks:
+            env["WAYLAND_DISPLAY"] = socks[0]
+    if not env.get("NIRI_SOCKET"):
+        niri_socks = sorted(runtime_dir.glob("niri.*.sock"), key=lambda p: p.stat().st_mtime, reverse=True)
+        if niri_socks:
+            env["NIRI_SOCKET"] = str(niri_socks[0])
+    return env
+
+
 def run_cmd(cmd: list[str], input_text: str | None = None, timeout: float = 3.0) -> tuple[int, str]:
     """Run a local command safely and return (returncode, stdout)."""
     try:
@@ -76,6 +92,7 @@ def run_cmd(cmd: list[str], input_text: str | None = None, timeout: float = 3.0)
             text=True,
             capture_output=True,
             timeout=timeout,
+            env=_runtime_env(),
         )
         return proc.returncode, proc.stdout.strip()
     except (subprocess.SubprocessError, FileNotFoundError):
@@ -119,8 +136,8 @@ def get_volume_info() -> dict[str, object]:
 
 
 def get_dnd_status() -> bool:
-    """Read Noctalia Do Not Disturb status."""
-    rc, out = run_cmd(["noctalia", "msg", "notification-dnd-status"])
+    """Read DMS Do Not Disturb status."""
+    rc, out = run_cmd(["dms", "ipc", "call", "notifications", "getDoNotDisturb"])
     return rc == 0 and out.lower() in {"on", "true", "1", "enabled"}
 
 
@@ -140,6 +157,7 @@ def set_clipboard_text(text: str) -> bool:
             stdin=subprocess.PIPE,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
+            env=_runtime_env(),
         )
         assert proc.stdin is not None
         proc.stdin.write(text.encode("utf-8"))
@@ -210,10 +228,10 @@ NIRI_ACTIONS: dict[str, list[str]] = {
     "workspace-up": ["niri", "msg", "action", "focus-workspace-up"],
     "workspace-down": ["niri", "msg", "action", "focus-workspace-down"],
     "screenshot": ["niri", "msg", "action", "screenshot"],
-    "dnd": ["noctalia", "msg", "notification-dnd-toggle"],
-    "lock": ["noctalia", "msg", "session", "lock"],
-    "sleep": ["noctalia", "msg", "session", "suspend"],
-    "shutdown": ["noctalia", "msg", "session", "shutdown"],
+    "dnd": ["dms", "ipc", "call", "notifications", "toggleDoNotDisturb"],
+    "lock": ["dms", "ipc", "call", "lock", "lock"],
+    "sleep": ["systemctl", "suspend"],
+    "shutdown": ["systemctl", "poweroff"],
 }
 
 MEDIA_ACTIONS: dict[str, list[str]] = {
@@ -385,7 +403,7 @@ class NiriConnectHandler(BaseHTTPRequestHandler):
             if not cmd:
                 self._send_json({"ok": False, "error": "Unknown action"}, HTTPStatus.BAD_REQUEST)
                 return
-            subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=_runtime_env())
             self._send_json({"ok": True})
             return
 
@@ -408,7 +426,26 @@ class NiriConnectHandler(BaseHTTPRequestHandler):
                 new_call = str(PHONE_STATE["call_state"])
             if new_call != prev_call:
                 handle_call_transition(new_call)
-            self._send_json(get_phone_snapshot())
+            snap = get_phone_snapshot()
+            with STATE_LOCK:
+                PHONE_STATE["open_url"] = ""
+            self._send_json(snap)
+            return
+
+        if path == "/api/notify":
+            # Phone -> PC notification mirroring disabled by user preference.
+            self._send_json({"ok": True, "ignored": True})
+            return
+
+        if path == "/api/open-url":
+            data = self._read_json_body()
+            url = str(data.get("url", "")).strip()
+            if not url.startswith(("http://", "https://")):
+                self._send_json({"ok": False, "error": "Invalid URL"}, HTTPStatus.BAD_REQUEST)
+                return
+            with STATE_LOCK:
+                PHONE_STATE["open_url"] = url
+            self._send_json({"ok": True})
             return
 
         if path == "/api/ring":
